@@ -77,8 +77,8 @@ public:
 
 public:
 	BUILD_ACCESS(GameRenderer*, GameRenderer2, 0x1440);
-	BUILD_ACCESS(class LoopbackPacketSender*, LoopbackPacketSender, 0x1D0); // 0xF8
-	BUILD_ACCESS(class MinecraftGame*, MinecraftGame, 0x1A8); // 0xD0
+	BUILD_ACCESS(class LoopbackPacketSender*, LoopbackPacketSender, 0x1F0); // 0xF8
+	BUILD_ACCESS(class MinecraftGame*, MinecraftGame, 0x1C8); // 0xD0
 	BUILD_ACCESS(class TimerClass*, TimerClass, 0x1B0); // 0xD8
 	BUILD_ACCESS(class GuiData*, GuiData, 0x650); // 0x5B8 // 0x578
 	//BUILD_ACCESS(class LevelRender*, LevelRender, 0xE8);
