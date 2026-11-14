@@ -196,16 +196,38 @@ ImDrawData* ImguiCalc() {
 			}
 			auto* level = Address::getLocalPlayer()->getLevel();
 			auto players = level->getPlayerList();
-			for (auto& [uuid, player] : *players)
+			std::vector<PlayerListEntry> result;
+			result.reserve(players->size());
+			for (const auto& pair : *players)
+			{
+				if (!pair.second.name.empty())
+				{
+					result.push_back(pair.second);
+				}
+			}
+			auto sortByName = [](const PlayerListEntry& a, const PlayerListEntry& b)
+			{
+				return std::lexicographical_compare(a.name.begin(), a.name.end(), b.name.begin(), b.name.end(),
+					[](char c1, char c2)
+				{
+					return std::tolower(static_cast<unsigned char>(c1)) <
+						std::tolower(static_cast<unsigned char>(c2));
+				});
+			};
+			std::sort(result.begin(), result.end(), sortByName);
+			for (size_t i = 0; i < result.size(); i++)
 			{
 				std::string platform;
-				switch ((uint8_t)player.buildPlatform)
+				switch ((uint8_t)result[i].buildPlatform)
 				{
 				case 1:
 					platform = "Android";
 					break;
 				case 2:
 					platform = "iOS";
+					break;
+				case 4:
+					platform = "Amazon";
 					break;
 				case 7:
 				case 8:
@@ -224,10 +246,10 @@ ImDrawData* ImguiCalc() {
 					platform = "ChromeOS";
 					break;
 				default:
-					platform = std::to_string((uint8_t)player.buildPlatform);
+					platform = std::to_string((uint8_t)result[i].buildPlatform);
 					break;
 				}
-				ImGui::Text("%s", std::string("Name: " + player.name + "\nPlatform: " + platform + "\n").c_str());
+				ImGui::Text("%s", std::string("Name: " + result[i].name + "\nPlatform: " + platform + "\n").c_str());
 			}
 			ImGui::End();
 
