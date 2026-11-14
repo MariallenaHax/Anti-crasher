@@ -169,39 +169,56 @@ if (Address::getClientInstance() && (uintptr_t)Address::getLocalPlayer() && Inpu
         auto players = level->getPlayerList();
         if(players)
         {
-		for (auto& [uuid, player] : *players)
-		{
-			std::string platform;
-                switch ((uint8_t)player.buildPlatform)
-                {
-                case 1:
-                    platform = "Android";
-                    break;
-                case 2:
-                    platform = "iOS";
-                    break;
-                case 7:
-				case 8:
-                    platform = "Windows";
-                    break;
-                case 11:
-                    platform = "PlayStation";
-                    break;
-                case 12:
-                    platform = "Nintendo Switch";
-                    break;
-                case 13:
-                    platform = "Xbox";
-                    break;
-                case 14:
-                    platform = "ChromeOS";
-                    break;
-				default:
-					platform = std::to_string((uint8_t)player.buildPlatform);
-					break;
+			std::vector<PlayerListEntry> result;
+			result.reserve(players->size());
+			for (const auto& pair : *players)
+			{
+				if (pair.second.name[0] != '\0')
+				{
+					result.push_back(pair.second);
+				}
+			}
+			auto sortByName = [](const PlayerListEntry& a, const PlayerListEntry& b)
+			{
+                return std::lexicographical_compare(std::begin(a.name), std::end(a.name),std::begin(b.name), std::end(b.name),[](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) <std::tolower(static_cast<unsigned char>(y)); });
+			};
+			std::sort(result.begin(), result.end(), sortByName);
+            for (size_t i = 0; i < result.size(); i++)
+            {
+                std::string platform;
+                    switch ((uint8_t)result[i].buildPlatform)
+                    {
+                    case 1:
+                        platform = "Android";
+                        break;
+                    case 2:
+                        platform = "iOS";
+                        break;
+                    case 4:
+                        platform = "Amazon";
+                        break;
+                    case 7:
+                    case 8:
+                        platform = "Windows";
+                        break;
+                    case 11:
+                        platform = "PlayStation";
+                        break;
+                    case 12:
+                        platform = "Nintendo Switch";
+                        break;
+                    case 13:
+                        platform = "Xbox";
+                        break;
+                    case 14:
+                        platform = "ChromeOS";
+                        break;
+                    default:
+                        platform = std::to_string((uint8_t)result[i].buildPlatform);
+                        break;
+                    }
+                ImGui::Text("Name: %s\nPlatform: %s\n",charToName(result[i].name).c_str(),platform.c_str());
                 }
-			ImGui::Text("Name: %s\nPlatform: %s\n",charToName(player.name).c_str(),platform.c_str());
-		    }
         }
     }
     ImGui::End();
