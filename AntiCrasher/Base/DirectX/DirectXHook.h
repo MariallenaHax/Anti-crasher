@@ -194,83 +194,93 @@ void SetupImGuiStyle() {
 	style.Alpha = 0.75f;
 }
 bool aaa2 = true;
-ImDrawData* ImguiCalc() {
-	if (!ImGui::GetCurrentContext())
-		return nullptr;
-
-	ImGuiIO& io = ImGui::GetIO();
-	io.DeltaTime = 1.0f / 60.0f;
-
-	if (!Address::getClientInstance())
-		return ImGui::GetDrawData();
-
-	if (!ImGui::IsKeyDown(ImGuiKey::ImGuiKey_Tab))
-		return ImGui::GetDrawData();
-
-	auto* localPlayer = Address::getLocalPlayer();
-	if (!localPlayer)
-		return ImGui::GetDrawData();
-
-	ImGui::SetNextWindowPos(ImVec2(420.0f, 10.0f), ImGuiCond_FirstUseEver);
-	ImGui::SetNextWindowSize(ImVec2(400.0f + ImGui::GetContentRegionAvail().x, 700.0f), ImGuiCond_FirstUseEver);
-
-	if (ImGui::Begin("Tablist")) {
-		const ImVec2 winSize = ImGui::GetWindowSize();
-		const float baseWidth = 300.0f;
-		const float scale = std::clamp(winSize.x / baseWidth, 0.1f, 1.35f);
-		ImGui::SetWindowFontScale(scale);
-
-		auto* level = localPlayer->getLevel();
-		if (!level) {
-			ImGui::TextUnformatted("Level unavailable");
-		}
-		else {
-			auto players = level->getPlayerList();
-			if (!players) {
-				ImGui::TextUnformatted("Player list unavailable");
-			}
-			else {
+	ImDrawData* ImguiCalc() {
+		ImGuiIO& io = ImGui::GetIO();
+		io.DeltaTime = 1 / 60.0f;
+		static bool aaa = false;
+		if (Address::getClientInstance() && (uintptr_t)Address::getLocalPlayer())
+		{
+			if (ImGui::IsKeyDown(ImGuiKey::ImGuiKey_Tab))
+			{
+				auto jds = ImVec2(420, 10);
+				auto sda = ImVec2(400 + ImGui::GetContentRegionAvail().x, 700);
+				ImGui::SetNextWindowPos(jds, ImGuiCond_FirstUseEver);
+				ImGui::SetNextWindowSize(sda, ImGuiCond_FirstUseEver);
+				ImGui::Begin("Tablist");
+				if (!aaa)
+				{
+					ImVec2 winSize = ImGui::GetWindowSize();
+					float baseWidth = 300.0f;
+					float scale = winSize.x / baseWidth;
+					if (scale < 0.1f) scale = 0.1f;
+					if (scale > 1.35f) scale = 1.35f;
+					ImGui::SetWindowFontScale(scale);
+					aaa = true;
+				}
+				auto* level = Address::getLocalPlayer()->getLevel();
+				auto players = level->getPlayerList();
 				std::vector<PlayerListEntry> result;
 				result.reserve(players->size());
-
-				for (const auto& pair : *players) {
+				for (const auto& pair : *players)
+				{
 					if (!pair.second.name.empty())
+					{
 						result.push_back(pair.second);
+					}
 				}
-
-				auto sortByName = [](const PlayerListEntry& a, const PlayerListEntry& b) {
-					return std::lexicographical_compare(
-						a.name.begin(), a.name.end(), b.name.begin(), b.name.end(),
-						[](char c1, char c2) {
+				auto sortByName = [](const PlayerListEntry& a, const PlayerListEntry& b)
+				{
+					return std::lexicographical_compare(a.name.begin(), a.name.end(), b.name.begin(), b.name.end(),
+						[](char c1, char c2)
+					{
 						return std::tolower(static_cast<unsigned char>(c1)) <
 							std::tolower(static_cast<unsigned char>(c2));
 					});
 				};
 				std::sort(result.begin(), result.end(), sortByName);
-
-				for (const auto& player : result) {
+				for (size_t i = 0; i < result.size(); i++)
+				{
 					std::string platform;
-					switch (static_cast<uint8_t>(player.buildPlatform)) {
-					case 1: platform = "Android"; break;
-					case 2: platform = "iOS"; break;
-					case 4: platform = "Amazon"; break;
+					switch ((uint8_t)result[i].buildPlatform)
+					{
+					case 1:
+						platform = "Android";
+						break;
+					case 2:
+						platform = "iOS";
+						break;
+					case 4:
+						platform = "Amazon";
+						break;
 					case 7:
-					case 8: platform = "Windows"; break;
-					case 11: platform = "PlayStation"; break;
-					case 12: platform = "Nintendo Switch"; break;
-					case 13: platform = "Xbox"; break;
-					case 14: platform = "ChromeOS"; break;
-					default: platform = std::to_string(static_cast<uint8_t>(player.buildPlatform)); break;
+					case 8:
+						platform = "Windows";
+						break;
+					case 11:
+						platform = "PlayStation";
+						break;
+					case 12:
+						platform = "Nintendo Switch";
+						break;
+					case 13:
+						platform = "Xbox";
+						break;
+					case 14:
+						platform = "ChromeOS";
+						break;
+					default:
+						platform = std::to_string((uint8_t)result[i].buildPlatform);
+						break;
 					}
-					ImGui::Text("Name: %s", player.name.c_str());
-					ImGui::Text("Platform: %s", platform.c_str());
-					ImGui::Separator();
+					ImGui::Text("%s", std::string("Name: " + result[i].name + "\nPlatform: " + platform + "\n").c_str());
 				}
+				ImGui::End();
+
 			}
 		}
-	}
-	ImGui::End();
-	return ImGui::GetDrawData();
+		else
+			aaa = false;
+		return ImGui::GetDrawData();
 }
 
 static bool InitD3D11On12(IDXGISwapChain3* swapChain)
