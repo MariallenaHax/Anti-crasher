@@ -24,7 +24,7 @@ public:
 		Memory::CallVFunc<0xBA, void, std::string, float, float>(this, a1, a2, a3);
 	}
 	Player* getLocalPlayer() {
-		return Memory::CallVFunc<31, Player*>(this); 
+		return Memory::CallVFunc<14, Player*>(this); 
 	}
 
 	Vector2<float> getFov() {
