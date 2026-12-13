@@ -33,7 +33,7 @@ public:
 class Level { // Level VTable
 public:
 	std::unordered_map<mcUUID, PlayerListEntry>* getPlayerList() {
-		return *reinterpret_cast<std::unordered_map<mcUUID, PlayerListEntry>**>(reinterpret_cast<uintptr_t>(this) + 0x4E8);
+		return *reinterpret_cast<std::unordered_map<mcUUID, PlayerListEntry>**>(reinterpret_cast<uintptr_t>(this) + 0x4E0);
 	}
 private:
 	char pad_0x0000[0xB30]; //0x0000
