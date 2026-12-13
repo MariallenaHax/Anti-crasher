@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 void* onLoopbackPacketSender;
 void* onTextPacketDispatcher;
@@ -16,7 +16,7 @@ static std::string readString(uintptr_t addr)
 {
     auto possiblePtr = *reinterpret_cast<uintptr_t*>(addr);
 
-    if (possiblePtr != 0x000000031)
+    if (possiblePtr != 0x0000)
         return std::string(reinterpret_cast<const char*>(addr));
 
     return std::string(*reinterpret_cast<const char**>(addr + 0x10));
@@ -28,7 +28,7 @@ static std::string getCommandMessage(void* packet) {
 }
 static std::string getTextPacketMessage(void* packet) {
     uintptr_t payload = reinterpret_cast<uintptr_t>(packet) + 0x30;
-    uint32_t variantIndex = *reinterpret_cast<uint32_t*>(payload + 0x90);
+    uint32_t variantIndex = *reinterpret_cast<uint32_t*>(payload + 0x98);
         if (variantIndex == 1)
             return readString(payload + 0x78);
         if (variantIndex == 0 || variantIndex == 2) 
@@ -37,19 +37,19 @@ static std::string getTextPacketMessage(void* packet) {
 }
 static std::string getAuthor(void* packet) {
     uintptr_t payload = reinterpret_cast<uintptr_t>(packet) + 0x30;
-    uint32_t variantIndex = *reinterpret_cast<uint32_t*>(payload + 0x90);
+    uint32_t variantIndex = *reinterpret_cast<uint32_t*>(payload + 0x98);
 
         if (variantIndex == 1)
             return readString(payload + 0x60);
     return {};
 }
 void sendCommand(const std::string command) {
-    /*std::shared_ptr<Packet> packet = MinecraftPackets::createPacket(77);
+    std::shared_ptr<Packet> packet = MinecraftPackets::createPacket(77);
     if (!packet) return;
     auto* payload = reinterpret_cast<std::byte*>(packet.get()) + 0x30;
     if(command.size() >= 24)
     {
-        *reinterpret_cast<uint8_t*>(payload + 0x0) = 0x31;
+        *reinterpret_cast<uint8_t*>(payload + 0x0) = 0x00000031;
         *reinterpret_cast<uint8_t*>(payload + 0x8) = command.size();
         *reinterpret_cast<const char**>(payload + 0x10) = command.c_str();
     }
@@ -57,9 +57,9 @@ void sendCommand(const std::string command) {
     {
         std::memcpy(payload, command.c_str(), command.size() + 1);
     }
-    *reinterpret_cast<uint8_t*>(payload + 0x48 + 0x0) = 0;
+    *reinterpret_cast<uint8_t*>(payload + 0x18) = 0;
     *reinterpret_cast<bool*>(payload + 0x54) = true;
-    Address::getLoopback()->sendToServer(packet.get());*/
+    Address::getLoopback()->sendToServer(packet.get());
 };
 
 void kickPlayer(std::string author, std::string type) {
