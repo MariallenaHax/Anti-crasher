@@ -23,7 +23,7 @@ public:
 	// Use CallVFunc to call the VTables by there index.
 
 	Player* getLocalPlayer() {
-		return Memory::CallVFunc<30, Player*>(this); 
+		return Memory::CallVFunc<13, Player*>(this); 
 	}
 
 	void playUI(std::string a1, float a2, float a3) {
