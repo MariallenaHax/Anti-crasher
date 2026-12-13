@@ -16,10 +16,10 @@ static std::string readString(uintptr_t addr)
 {
     auto possiblePtr = *reinterpret_cast<uintptr_t*>(addr);
 
-    if (possiblePtr != 0x0000)
+    if (possiblePtr >= 0x00000030 && possiblePtr <= 0x00000064)
+        return std::string(*reinterpret_cast<const char**>(addr + 0x10));
+    else
         return std::string(reinterpret_cast<const char*>(addr));
-
-    return std::string(*reinterpret_cast<const char**>(addr + 0x10));
 }
 
 static std::string getCommandMessage(void* packet) {
