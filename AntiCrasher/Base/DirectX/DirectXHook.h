@@ -65,6 +65,10 @@ static bool g_imguiDx11Backend = false;
 static bool g_imguiWin32Backend = false;
 enum class ImGuiBackendMode { None, NativeD3D11, D3D11On12 };
 static ImGuiBackendMode g_imguiBackendMode = ImGuiBackendMode::None;
+static winrt::com_ptr<ID3D11Device> g_imguiDevice;
+static winrt::com_ptr<ID3D12Device> g_wrappedDevice;
+static IDXGISwapChain3* g_wrappedSwapChain = nullptr;
+static ID3D11Device* g_nativeRTVDevice = nullptr;
 
 struct FrameTransform {
 	glm::vec3 mOrigin{};
@@ -363,6 +367,8 @@ static bool CreateWrappedBuffers(IDXGISwapChain3* swapChain)
 	}
 
 	g_wrappedBuffers.swap(newBuffers);
+	g_wrappedSwapChain = swapChain;
+	g_wrappedDevice.copy_from(g_on12D3D12Device.get());
 	return true;
 }
 
@@ -371,8 +377,22 @@ static void RenderD3D12(IDXGISwapChain3* swapChain)
 	if (!swapChain || !g_d3d11on12Device || !g_d3d11Context || !g_d3d11Device)
 		return;
 
-	if (g_wrappedBuffers.empty() && !CreateWrappedBuffers(swapChain))
+	DXGI_SWAP_CHAIN_DESC desc{};
+
+	if (FAILED(swapChain->GetDesc(&desc)) || desc.BufferCount == 0)
 		return;
+
+	const bool recreateBuffers = g_wrappedBuffers.empty() || g_wrappedSwapChain != swapChain || g_wrappedDevice.get() != g_on12D3D12Device.get() || g_wrappedBuffers.size() != desc.BufferCount;
+
+	if (recreateBuffers)
+	{
+		g_wrappedBuffers.clear();
+		g_wrappedSwapChain = nullptr;
+		g_wrappedDevice = nullptr;
+
+		if (!CreateWrappedBuffers(swapChain))
+			return;
+	}
 
 	const UINT index = swapChain->GetCurrentBackBufferIndex();
 	if (index >= g_wrappedBuffers.size())
@@ -407,7 +427,7 @@ static bool CreateNativeD3D11RTVs(IDXGISwapChain3* swapChain)
 	if (FAILED(swapChain->GetDesc(&desc)) || desc.BufferCount == 0)
 		return false;
 
-	if (g_nativeSwapChain == swapChain && g_nativeRTVs.size() == desc.BufferCount)
+	if (g_nativeSwapChain == swapChain && g_nativeRTVDevice == nativeD3D11.get() && g_nativeRTVs.size() == desc.BufferCount)
 		return true;
 
 	std::vector<winrt::com_ptr<ID3D11RenderTargetView>> newRTVs(desc.BufferCount);
@@ -423,23 +443,31 @@ static bool CreateNativeD3D11RTVs(IDXGISwapChain3* swapChain)
 
 	g_nativeRTVs.swap(newRTVs);
 	g_nativeSwapChain = swapChain;
+	g_nativeRTVDevice = nativeD3D11.get();
 	return true;
 }
 
 static void ShutdownImGui()
 {
-	g_imguiInit.store(false);
-	if (g_imguiDx11Backend) {
-		ImGui_ImplDX11_Shutdown();
-		g_imguiDx11Backend = false;
-	}
-	if (g_imguiWin32Backend) {
-		ImGui_ImplWin32_Shutdown();
-		g_imguiWin32Backend = false;
-	}
-	if (ImGui::GetCurrentContext())
-		ImGui::DestroyContext();
-	g_imguiBackendMode = ImGuiBackendMode::None;
+    g_imguiInit.store(false);
+
+    if (g_imguiDx11Backend)
+    {
+        ImGui_ImplDX11_Shutdown();
+        g_imguiDx11Backend = false;
+    }
+
+    if (g_imguiWin32Backend)
+    {
+        ImGui_ImplWin32_Shutdown();
+        g_imguiWin32Backend = false;
+    }
+
+    if (ImGui::GetCurrentContext())
+        ImGui::DestroyContext();
+
+    g_imguiDevice = nullptr;
+    g_imguiBackendMode = ImGuiBackendMode::None;
 }
 
 bool ImGUIInit(bool isNativeD3D11)
@@ -447,46 +475,75 @@ bool ImGUIInit(bool isNativeD3D11)
 	if (!window)
 		return false;
 
-	ID3D11Device* device = isNativeD3D11 ? nativeD3D11.get() : g_d3d11Device.get();
-	ID3D11DeviceContext* deviceContext = isNativeD3D11 ? context.get() : g_d3d11Context.get();
+	ID3D11Device* device =
+		isNativeD3D11 ? nativeD3D11.get() : g_d3d11Device.get();
+
+	ID3D11DeviceContext* deviceContext =
+		isNativeD3D11 ? context.get() : g_d3d11Context.get();
+
 	if (!device || !deviceContext)
 		return false;
 
-	if (g_imguiInit.load()) {
-		const ImGuiBackendMode requested = isNativeD3D11 ? ImGuiBackendMode::NativeD3D11 : ImGuiBackendMode::D3D11On12;
-		if (g_imguiBackendMode == requested)
+	const ImGuiBackendMode requestedMode =
+		isNativeD3D11
+		? ImGuiBackendMode::NativeD3D11
+		: ImGuiBackendMode::D3D11On12;
+
+	// モードだけでなく、デバイス自体も比較する
+	if (g_imguiInit.load())
+	{
+		if (g_imguiBackendMode == requestedMode &&
+			g_imguiDevice.get() == device)
+		{
 			return true;
+		}
+
 		ShutdownImGui();
 	}
 
 	IMGUI_CHECKVERSION();
-	if (!ImGui::GetCurrentContext())
-		ImGui::CreateContext();
+
+	ImGui::CreateContext();
 
 	ImGuiIO& io = ImGui::GetIO();
+
 	SetupImGuiStyle();
+
 	io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
 	io.MouseDrawCursor = false;
 	io.ConfigFlags |= ImGuiConfigFlags_IsTouchScreen;
+
 	io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
 	io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+
 	io.FontDefault = io.Fonts->AddFontFromMemoryCompressedTTF(
-		JetBrainsMonoNL_compressed_data, JetBrainsMonoNL_compressed_size, 18.0f);
+		JetBrainsMonoNL_compressed_data,
+		JetBrainsMonoNL_compressed_size,
+		18.0f
+	);
+
 	io.IniFilename = nullptr;
 
-	if (!ImGui_ImplDX11_Init(device, deviceContext)) {
+	if (!ImGui_ImplDX11_Init(device, deviceContext))
+	{
 		ImGui::DestroyContext();
 		return false;
 	}
+
 	g_imguiDx11Backend = true;
 
-	if (!ImGui_ImplWin32_Init(window)) {
+	if (!ImGui_ImplWin32_Init(window))
+	{
 		ShutdownImGui();
 		return false;
 	}
+
 	g_imguiWin32Backend = true;
-	g_imguiBackendMode = isNativeD3D11 ? ImGuiBackendMode::NativeD3D11 : ImGuiBackendMode::D3D11On12;
+
+	g_imguiDevice.copy_from(device);
+	g_imguiBackendMode = requestedMode;
 	g_imguiInit.store(true);
+
 	return true;
 }
 
@@ -517,14 +574,20 @@ __forceinline HRESULT D3D12_PresentDetour(IDXGISwapChain3* pSwapChain, int syncI
 			else {
 				winrt::com_ptr<ID3D12Device> device12;
 				if (SUCCEEDED(pSwapChain->GetDevice(IID_PPV_ARGS(device12.put())))) {
-					if (g_on12D3D12Device && g_on12D3D12Device.get() != device12.get()) {
-						if (g_imguiInit.load())
-							ShutdownImGui();
+					if (g_on12D3D12Device && g_on12D3D12Device.get() != device12.get())
+					{
+						ShutdownImGui();
 						g_wrappedBuffers.clear();
+						g_wrappedSwapChain = nullptr;
+						g_wrappedDevice = nullptr;
 						g_d3d11on12Device = nullptr;
 						g_d3d11Device = nullptr;
 						g_d3d11Context = nullptr;
 						g_on12D3D12Device = nullptr;
+						{
+							std::lock_guard<std::mutex> lock(g_queueMutex);
+							g_d3d12CommandQueue = nullptr;
+						}
 					}
 					if (!g_d3d11on12Device)
 						InitD3D11On12(pSwapChain);
@@ -556,6 +619,10 @@ static void InvalidateBackBuffers()
 		context->Flush();
 	if (g_d3d11Context)
 		g_d3d11Context->Flush();
+	g_nativeRTVDevice = nullptr;
+	g_wrappedSwapChain = nullptr;
+	g_wrappedDevice = nullptr;
+	g_nativeRTVDevice = nullptr;
 }
 
 HRESULT __stdcall resizeBuffersCallback(
@@ -596,15 +663,38 @@ LRESULT wndProcHook(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	return DefWindowProc(hWnd, uMsg, wParam, lParam);
 }
 
-void executeCommandListsHook(ID3D12CommandQueue* queue, UINT NumCommandLists,
-	ID3D12CommandList* const* ppCommandLists)
+void executeCommandListsHook(ID3D12CommandQueue* queue,UINT NumCommandLists,ID3D12CommandList* const* ppCommandLists)
 {
-	if (queue && queue->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT) {
-		std::lock_guard<std::mutex> lock(g_queueMutex);
-		if (!g_d3d12CommandQueue)
-			g_d3d12CommandQueue.copy_from(queue);
+	if (queue &&
+		queue->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT)
+	{
+		winrt::com_ptr<ID3D12Device> newDevice;
+		winrt::com_ptr<ID3D12Device> oldDevice;
+
+		if (SUCCEEDED(queue->GetDevice(IID_PPV_ARGS(newDevice.put()))))
+		{
+			bool replaceQueue = false;
+
+			{
+				std::lock_guard<std::mutex> lock(g_queueMutex);
+				if (!g_d3d12CommandQueue)
+				{
+					replaceQueue = true;
+				}
+				else if (FAILED(g_d3d12CommandQueue->GetDevice(IID_PPV_ARGS(oldDevice.put()))))
+				{
+					replaceQueue = true;
+				}
+				else if (oldDevice.get() != newDevice.get())
+				{
+					replaceQueue = true;
+				}
+				if (replaceQueue)
+					g_d3d12CommandQueue.copy_from(queue);
+			}
+		}
 	}
-	return Memory::CallFunc<void>(oCmd, queue, NumCommandLists, ppCommandLists);
+	Memory::CallFunc<void>(oCmd,queue,NumCommandLists,ppCommandLists);
 }
 
 class DirectXHook : public FuncHook {
